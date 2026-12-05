@@ -239,8 +239,9 @@ def main() -> None:
                 row["tokens"] = tokens
                 row |= evaluate_answer(question, turn, hits, judge_llm)
             except groq.RateLimitError as exc:
-                stopped = f"LLM rate limit at question #{question['id']}: {exc.message}"
-                print(stopped, file=sys.stderr)
+                # The provider's message names the account, so keep it out of the results file.
+                print(f"Rate limit: {exc.message}", file=sys.stderr)
+                stopped = f"stopped by the LLM provider's rate limit at question #{question['id']}"
                 break
             time.sleep(args.delay)
         shown = {k: row[k] for k in ("hit", "evidence", "found", "relevance", "grounded") if k in row}

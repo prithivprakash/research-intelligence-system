@@ -29,7 +29,7 @@
     "cited_expected_source": "89.5% (n=19)",
     "not_found_accuracy": "n/a",
     "answer_tokens_per_question": 3629,
-    "incomplete": "19/37 questions; LLM rate limit at question #29: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01k9tc4k45fhfb2k93yt7361fr` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197239, Requested 3417. Please try again in 4m43.392s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+    "incomplete": "19/37 questions; stopped by the LLM provider's daily token limit at question #29"
   },
   "rows": [
     {
