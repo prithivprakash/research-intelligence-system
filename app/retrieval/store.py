@@ -92,7 +92,8 @@ class Hit:
     document: str
     page: int | None
     text: str
-    score: float
+    score: float  # cosine similarity to the query
+    rerank_score: float | None = None  # cross-encoder score, when re-ranking is on
 
 
 class VectorStore:
@@ -158,6 +159,15 @@ class VectorStore:
 
     def find_by_hash(self, content_hash: str) -> Document | None:
         return self._find("d.content_hash = ?", content_hash)
+
+    def find_by_source(self, source: str) -> Document | None:
+        """Most recent document ingested from this source (e.g. a URL)."""
+        with self._db() as db:
+            row = db.execute(
+                f"{SELECT_DOCUMENTS} WHERE d.source = ? GROUP BY d.id ORDER BY d.id DESC LIMIT 1",
+                (source,),
+            ).fetchone()
+        return Document(**row) if row else None
 
     def get(self, document_id: int) -> Document | None:
         return self._find("d.id = ?", document_id)

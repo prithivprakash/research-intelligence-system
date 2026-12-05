@@ -28,6 +28,27 @@ def get_history(checkpointer: SqliteSaver, session_id: str) -> list[Turn] | None
     return list(saved.checkpoint["channel_values"].get("history", []))
 
 
+def list_sessions(checkpointer: SqliteSaver, limit: int = 100) -> list[dict]:
+    """Sessions that have at least one turn, most recently updated first."""
+    # SqliteSaver has no "list threads" API; read the thread ids from its table.
+    with checkpointer.lock:
+        ids = [r[0] for r in checkpointer.conn.execute("SELECT DISTINCT thread_id FROM checkpoints")]
+    sessions = []
+    for session_id in ids:
+        turns = get_history(checkpointer, session_id) or []
+        if turns:
+            sessions.append(
+                {
+                    "session_id": session_id,
+                    "title": turns[0]["question"][:80],
+                    "turns": len(turns),
+                    "updated_at": turns[-1]["created_at"],
+                }
+            )
+    sessions.sort(key=lambda s: s["updated_at"], reverse=True)
+    return sessions[:limit]
+
+
 def delete_session(checkpointer: SqliteSaver, session_id: str) -> bool:
     if checkpointer.get_tuple(config_for(session_id)) is None:
         return False

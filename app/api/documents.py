@@ -43,8 +43,12 @@ def ingest(
             raise TooLarge(f"File is larger than {settings.max_upload_bytes} bytes")
         source, pages = name, load_file(name, data)
     else:
-        name = source = url
-        pages = load_url(url, settings.max_web_bytes)
+        name = source = url.strip()
+        # A URL that is already indexed is not downloaded again.
+        if existing := service.store.find_by_source(source):
+            response.status_code = 200
+            return IngestOut(**vars(existing), duplicate=True)
+        pages = load_url(source, settings.max_web_bytes)
     document, created = service.ingest(name, source, pages)
     if not created:
         response.status_code = 200

@@ -43,7 +43,17 @@ def test_citations(reply, text, cited):
     assert [s.id for s in result.sources] == cited
 
 
-@pytest.mark.parametrize("reply", [NOT_FOUND, "No citation here.", "Invented [9].", ""])
+def test_partial_answer_mentioning_not_found_is_kept():
+    reply = "Alpha is 4 [1]. The training time is not found in the sources."
+
+    result = cite(reply, HITS)
+
+    assert result.found and result.answer == reply
+
+
+@pytest.mark.parametrize(
+    "reply", [NOT_FOUND, "not found in the sources [1]", "No citation here.", "Invented [9].", ""]
+)
 def test_ungrounded_replies_are_not_returned(reply):
     result = cite(reply, HITS)
 
@@ -135,6 +145,39 @@ def test_no_relevant_chunks_retries_once_then_not_found(make_app, settings):
     assert llm.replies == []  # grade, reformulate, grade; no answer call
 
 
+def test_without_grading_the_answer_step_sees_all_chunks(make_app, settings):
+    llm = ScriptedLLM("Answer [2].")  # one call: no grader
+    client = client_with(make_app, settings, llm, grade=False)
+    ingest(client)
+    ingest(client, "other.txt", b"Something unrelated.")
+
+    body = ask(client, "question")
+
+    assert body["found"] and len(llm.prompts) == 1
+    assert "[1]" in llm.prompts[0] and "[2]" in llm.prompts[0]
+
+
+def test_not_found_answer_triggers_one_reformulated_retry(make_app, settings):
+    llm = ScriptedLLM("Not found in the sources.", "better query", "Found it [1].")
+    client = client_with(make_app, settings, llm, grade=False)
+    ingest(client)
+
+    body = ask(client, "vague question")
+
+    assert body["found"] and body["answer"] == "Found it [1]."
+    assert body["search_query"] == "better query"
+
+
+def test_retry_happens_only_once(make_app, settings):
+    llm = ScriptedLLM("Not found in the sources.", "better query", "Not found in the sources.")
+    client = client_with(make_app, settings, llm, grade=False)
+    ingest(client)
+
+    body = ask(client, "vague question")
+
+    assert body["found"] is False and llm.replies == []
+
+
 def test_empty_index_skips_the_llm(make_app, settings):
     client = client_with(make_app, settings, ScriptedLLM())
 
@@ -196,6 +239,36 @@ def test_separate_sessions_do_not_share_history(make_app, settings):
 
     assert len(client.get("/sessions/one").json()["turns"]) == 1
     assert len(client.get("/sessions/two").json()["turns"]) == 1
+
+
+def test_list_sessions_newest_first(make_app, settings):
+    llm = ScriptedLLM("[1]", "A [1].", "[1]", "B [1].", "rewritten", "[1]", "C [1].")
+    client = client_with(make_app, settings, llm)
+    ingest(client)
+    ask(client, "first question", "one")
+    ask(client, "second question", "two")
+    ask(client, "follow-up", "one")
+
+    sessions = client.get("/sessions").json()
+
+    assert [s["session_id"] for s in sessions] == ["one", "two"]
+    assert sessions[0] | {"updated_at": None} == {
+        "session_id": "one", "title": "first question", "turns": 2, "updated_at": None
+    }
+    assert client.get("/sessions?limit=1").json()[0]["session_id"] == "one"
+
+
+def test_failed_turn_leaves_no_listed_session(make_app, settings):
+    class Failing:
+        def invoke(self, messages):
+            response = httpx.Response(500, request=httpx.Request("POST", "https://api.groq.com"))
+            raise groq.APIStatusError("down", response=response, body=None)
+
+    client = client_with(make_app, settings, Failing())
+    ingest(client)
+    assert client.post("/query", json={"question": "q", "session_id": "broken"}).status_code == 502
+
+    assert client.get("/sessions").json() == []
 
 
 def test_delete_session(make_app, settings):

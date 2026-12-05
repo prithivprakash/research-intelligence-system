@@ -1,12 +1,16 @@
 import logging
+import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.api import documents, health, query, sessions
+from app.api.dependencies import get_embedder, get_service
 from app.api.security import require_api_key
 from app.config import get_settings
 from app.ingestion.errors import IngestionError
@@ -28,6 +32,31 @@ def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": "Internal server error"}, status_code=500)
 
 
+def warm_up(app: FastAPI) -> None:
+    """Load the embedding model and open the index in the background, so the first
+    request does not wait ~10 s for them. Uses the same builders as the endpoints."""
+    started = time.perf_counter()
+    try:
+        settings = app.dependency_overrides.get(get_settings, get_settings)()
+        request = SimpleNamespace(app=app)
+        override = app.dependency_overrides.get(get_embedder)
+        if override:  # tests swap in a fake embedder
+            app.state.embedder = override()
+        embedder = get_embedder(request, settings)
+        get_service(request, settings, embedder).store.index  # noqa: B018 - opens the index
+        embedder.count_tokens("warm up")  # loads the model
+        logger.info("Warm-up finished in %.1f s", time.perf_counter() - started)
+    except Exception:  # never take the server down; the first request will retry
+        logger.exception("Warm-up failed")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if get_settings().warm_up:
+        threading.Thread(target=warm_up, args=(app,), daemon=True).start()
+    yield
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     logging.basicConfig(
@@ -37,7 +66,7 @@ def create_app() -> FastAPI:
     if not settings.api_key.get_secret_value():
         logger.warning("API_KEY is not set: the API is open to anyone who can reach it")
 
-    app = FastAPI(title="Research Intelligence System", version="1.0.0")
+    app = FastAPI(title="Research Intelligence System", version="1.0.0", lifespan=lifespan)
     protected = [Depends(require_api_key)]
     app.include_router(health.router)  # open, for load balancers and uptime checks
     app.include_router(documents.router, dependencies=protected)

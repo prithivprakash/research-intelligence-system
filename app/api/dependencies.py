@@ -10,6 +10,7 @@ from app.graph.workflow import build_graph
 from app.ingestion.service import IngestionService
 from app.memory.sessions import open_checkpointer
 from app.retrieval.embeddings import Embedder, SentenceTransformerEmbedder
+from app.retrieval.retriever import CrossEncoderReranker, Retriever
 from app.retrieval.store import VectorStore
 
 _build_lock = threading.RLock()
@@ -42,16 +43,23 @@ def get_service(
 REASONING_MODELS = ("gpt-oss", "qwen3")
 
 
-def make_llm(settings: Settings, model: str | None = None, max_retries: int = 2) -> ChatGroq:
+def make_llm(
+    settings: Settings,
+    model: str | None = None,
+    max_retries: int = 2,
+    max_tokens: int = 2048,
+    reasoning_effort: str | None = None,
+) -> ChatGroq:
     model = model or settings.groq_model
+    effort = reasoning_effort or settings.llm_reasoning_effort
     extra = {}
-    if settings.llm_reasoning_effort and any(m in model for m in REASONING_MODELS):
-        extra["reasoning_effort"] = settings.llm_reasoning_effort
+    if effort and any(m in model for m in REASONING_MODELS):
+        extra["reasoning_effort"] = effort
     return ChatGroq(
         model=model,
         api_key=settings.groq_api_key,
         temperature=0,
-        max_tokens=2048,
+        max_tokens=max_tokens,
         timeout=60,
         max_retries=max_retries,
         **extra,
@@ -68,6 +76,17 @@ def get_llm(request: Request, settings: Settings = Depends(get_settings)) -> Bas
     return state.llm
 
 
+def get_reranker(request: Request, settings: Settings = Depends(get_settings)):
+    """None when re-ranking is off. Tests override this to stay offline."""
+    if not settings.rerank_model:
+        return None
+    state = request.app.state
+    with _build_lock:
+        if getattr(state, "reranker", None) is None:
+            state.reranker = CrossEncoderReranker(settings.rerank_model)
+    return state.reranker
+
+
 def get_checkpointer(request: Request, settings: Settings = Depends(get_settings)) -> SqliteSaver:
     state = request.app.state
     with _build_lock:
@@ -82,17 +101,18 @@ def get_graph(
     service: IngestionService = Depends(get_service),
     llm: BaseChatModel = Depends(get_llm),
     checkpointer: SqliteSaver = Depends(get_checkpointer),
+    reranker=Depends(get_reranker),
 ):
     state = request.app.state
     with _build_lock:
         if getattr(state, "graph", None) is None:
-            state.graph = build_graph(
+            retriever = Retriever(
                 service.embedder,
                 service.store,
-                llm,
-                checkpointer,
                 settings.min_score,
-                settings.grade_chunks,
                 settings.hybrid_search,
+                reranker,
+                settings.rerank_candidates,
             )
+            state.graph = build_graph(retriever, llm, checkpointer, settings.grade_chunks)
     return state.graph

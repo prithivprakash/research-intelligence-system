@@ -1,0 +1,359 @@
+{
+  "config": {
+    "split": "dev",
+    "documents": 100,
+    "top_k": 8,
+    "min_score": 0.55,
+    "grade_chunks": true,
+    "hybrid_search": true,
+    "rerank_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "reasoning_effort": "low",
+    "chunk_size": 400,
+    "chunk_overlap": 60,
+    "model": "openai/gpt-oss-20b",
+    "judge_model": "openai/gpt-oss-20b",
+    "embedding_model": "BAAI/bge-small-en-v1.5"
+  },
+  "summary": {
+    "questions": 37,
+    "retrieval_hit_rate": "100.0% (n=34)",
+    "mrr": 0.848,
+    "evidence_recall": "73.5% (n=34)",
+    "retrieval_seconds_median": 1.92
+  },
+  "rows": [
+    {
+      "id": 1,
+      "question": "How many layers does the encoder of the base Transformer have?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.5,
+      "evidence": true,
+      "retrieval_seconds": 5.47
+    },
+    {
+      "id": 3,
+      "question": "Why does the Transformer scale dot-product attention by 1/sqrt(d_k)?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 2.71
+    },
+    {
+      "id": 4,
+      "question": "How many attention heads does the base Transformer use, and what are the key and value dimensions per head?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 2.03
+    },
+    {
+      "id": 6,
+      "question": "How does the Transformer encode token positions?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.3333333333333333,
+      "evidence": false,
+      "retrieval_seconds": 2.03
+    },
+    {
+      "id": 7,
+      "question": "What are the two pre-training tasks used by BERT?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 2.11
+    },
+    {
+      "id": 9,
+      "question": "What is the size of BERT-Large?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.3333333333333333,
+      "evidence": true,
+      "retrieval_seconds": 1.88
+    },
+    {
+      "id": 10,
+      "question": "What text corpora was BERT pre-trained on?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": false,
+      "retrieval_seconds": 1.89
+    },
+    {
+      "id": 11,
+      "question": "What is the degradation problem that residual learning addresses?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.79
+    },
+    {
+      "id": 13,
+      "question": "What is the bottleneck building block in deeper ResNets?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.92
+    },
+    {
+      "id": 14,
+      "question": "What are the two RAG model formulations?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.9
+    },
+    {
+      "id": 16,
+      "question": "What document index does RAG retrieve from?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": false,
+      "retrieval_seconds": 1.96
+    },
+    {
+      "id": 17,
+      "question": "How many parameters does GPT-3 have?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": false,
+      "retrieval_seconds": 1.89
+    },
+    {
+      "id": 18,
+      "question": "What does few-shot mean in the GPT-3 paper?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.94
+    },
+    {
+      "id": 20,
+      "question": "Which datasets made up GPT-3's training mix?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.5,
+      "evidence": true,
+      "retrieval_seconds": 1.88
+    },
+    {
+      "id": 21,
+      "question": "What two model architectures does the word2vec paper propose?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.8
+    },
+    {
+      "id": 23,
+      "question": "What are Adam's default hyperparameters?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.14285714285714285,
+      "evidence": false,
+      "retrieval_seconds": 1.95
+    },
+    {
+      "id": 25,
+      "question": "What is the core idea of LoRA?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 0.76
+    },
+    {
+      "id": 27,
+      "question": "Does LoRA add inference latency?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.9
+    },
+    {
+      "id": 28,
+      "question": "Which weight matrices does LoRA adapt in the paper's experiments?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.98
+    },
+    {
+      "id": 29,
+      "question": "What is chain-of-thought prompting?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": false,
+      "retrieval_seconds": 1.92
+    },
+    {
+      "id": 31,
+      "question": "What result did chain-of-thought prompting with PaLM 540B achieve on GSM8K?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 2.03
+    },
+    {
+      "id": 32,
+      "question": "What is PPO's clipped surrogate objective?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.96
+    },
+    {
+      "id": 34,
+      "question": "What are the three steps used to train InstructGPT?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.9
+    },
+    {
+      "id": 36,
+      "question": "What is PPO-ptx in the InstructGPT paper?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": false,
+      "retrieval_seconds": 1.93
+    },
+    {
+      "id": 37,
+      "question": "How does knowledge distillation produce soft targets?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.91
+    },
+    {
+      "id": 39,
+      "question": "How does the Vision Transformer turn an image into a sequence?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 2.06
+    },
+    {
+      "id": 41,
+      "question": "What limitation of encoder-decoder translation models does Bahdanau attention address?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.5,
+      "evidence": true,
+      "retrieval_seconds": 1.97
+    },
+    {
+      "id": 43,
+      "question": "What model sizes does LLaMA come in?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.62
+    },
+    {
+      "id": 45,
+      "question": "How does LLaMA-13B compare with GPT-3?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.84
+    },
+    {
+      "id": 46,
+      "question": "What architectural changes does LLaMA make to the original Transformer?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.2,
+      "evidence": false,
+      "retrieval_seconds": 1.27
+    },
+    {
+      "id": 47,
+      "question": "What is internal covariate shift?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.96
+    },
+    {
+      "id": 49,
+      "question": "What does ReAct do?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.82
+    },
+    {
+      "id": 51,
+      "question": "How much faster is Sentence-BERT than BERT for finding the most similar sentence pair in a collection?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 1.0,
+      "evidence": true,
+      "retrieval_seconds": 1.98
+    },
+    {
+      "id": 53,
+      "question": "How does Dense Passage Retrieval compare with BM25?",
+      "answerable": true,
+      "hit": true,
+      "reciprocal_rank": 0.3333333333333333,
+      "evidence": false,
+      "retrieval_seconds": 1.95
+    },
+    {
+      "id": 56,
+      "question": "What is the boiling point of tungsten?",
+      "answerable": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "evidence": false,
+      "retrieval_seconds": 0.99
+    },
+    {
+      "id": 58,
+      "question": "What is the recipe for a margherita pizza?",
+      "answerable": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "evidence": false,
+      "retrieval_seconds": 0.08
+    },
+    {
+      "id": 60,
+      "question": "What is the capital of Australia?",
+      "answerable": false,
+      "hit": false,
+      "reciprocal_rank": 0.0,
+      "evidence": false,
+      "retrieval_seconds": 0.1
+    }
+  ]
+}

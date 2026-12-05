@@ -93,3 +93,21 @@ def test_chunks_keep_page_numbers_and_size():
 
     assert {c.page for c in chunks} == {1, 2}
     assert all(len(c.text.split()) <= 50 for c in chunks)
+
+
+def test_same_url_is_not_fetched_again(client, monkeypatch):
+    calls = []
+
+    def fake_load_url(url, max_bytes):
+        calls.append(url)
+        return [Page(f"content of {url} " * 5)]
+
+    monkeypatch.setattr("app.api.documents.load_url", fake_load_url)
+
+    first = client.post("/ingest", data={"url": "https://example.org/paper.pdf"})
+    again = client.post("/ingest", data={"url": "https://example.org/paper.pdf"})
+
+    assert first.status_code == 201
+    assert again.status_code == 200 and again.json()["duplicate"] is True
+    assert again.json()["id"] == first.json()["id"]
+    assert calls == ["https://example.org/paper.pdf"]  # fetched once

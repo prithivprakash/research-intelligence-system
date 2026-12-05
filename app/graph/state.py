@@ -28,6 +28,7 @@ class HitDict(TypedDict):
     page: int | None
     text: str
     score: float
+    rerank_score: float | None
 
 
 class State(TypedDict, total=False):

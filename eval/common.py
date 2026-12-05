@@ -26,8 +26,13 @@ def build_service(settings: Settings | None = None) -> IngestionService:
     return IngestionService(embedder, store, settings.chunk_size, settings.chunk_overlap)
 
 
-def build_llm(settings: Settings | None = None, model: str | None = None) -> ChatGroq:
+def build_llm(
+    settings: Settings | None = None,
+    model: str | None = None,
+    max_tokens: int = 2048,
+    reasoning_effort: str | None = None,
+) -> ChatGroq:
     settings = settings or get_settings()
     if not settings.groq_api_key.get_secret_value():
         sys.exit("GROQ_API_KEY is not set in .env")
-    return make_llm(settings, model, max_retries=6)  # the SDK backs off on rate limits
+    return make_llm(settings, model, 6, max_tokens, reasoning_effort)  # the SDK backs off on rate limits

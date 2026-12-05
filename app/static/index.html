@@ -392,6 +392,15 @@ async function openSession(id) {
   }
 }
 
+async function syncSessions() {
+  try {
+    const list = await api("/sessions");
+    sessions = list.map((s) => ({ id: s.session_id, title: s.title, updated: Date.parse(s.updated_at) }));
+    saveSessions();
+    renderSessions();
+  } catch { /* offline or no key yet: keep the browser's copy */ }
+}
+
 async function deleteSession(id) {
   if (!confirm("Delete this conversation?")) return;
   try { await api(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }); }
@@ -461,6 +470,9 @@ $("question").addEventListener("input", autosize);
 let documents = [];
 
 async function loadDocuments() {
+  if (!documents.length) {
+    $("doc-rows").innerHTML = `<tr><td colspan="5" class="hint typing">Loading</td></tr>`;
+  }
   try {
     documents = await api("/documents");
     renderDocuments();
@@ -549,6 +561,7 @@ $("save-key").onclick = () => {
   store.set("apiKey", apiKey);
   $("settings").close();
   checkHealth();
+  syncSessions();
 };
 
 async function checkHealth() {
@@ -569,6 +582,7 @@ $("menu").onclick = () => $("sidebar").classList.toggle("open");
 const linked = decodeURIComponent((location.hash.match(/^#s=([\w-]{1,64})$/) || [])[1] || "");
 if (linked) openSession(linked); else newChat();
 checkHealth();
+syncSessions();
 </script>
 </body>
 </html>

@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel
 
 from app.api.dependencies import get_checkpointer
 from app.api.query import SourceOut
-from app.memory.sessions import SESSION_ID_PATTERN, delete_session, get_history
+from app.memory.sessions import SESSION_ID_PATTERN, delete_session, get_history, list_sessions
 
 router = APIRouter()
 
@@ -23,6 +23,21 @@ class TurnOut(BaseModel):
 class SessionOut(BaseModel):
     session_id: str
     turns: list[TurnOut]
+
+
+class SessionSummary(BaseModel):
+    session_id: str
+    title: str  # the first question
+    turns: int
+    updated_at: str
+
+
+@router.get("/sessions", response_model=list[SessionSummary])
+def all_sessions(
+    limit: int = Query(default=100, ge=1, le=1000),
+    checkpointer: SqliteSaver = Depends(get_checkpointer),
+):
+    return list_sessions(checkpointer, limit)
 
 
 @router.get("/sessions/{session_id}", response_model=SessionOut)

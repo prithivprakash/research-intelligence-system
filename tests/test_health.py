@@ -33,3 +33,18 @@ def test_frontend_is_served():
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "Research Intelligence" in response.text
+
+
+def test_warm_up_builds_the_service_in_the_background(tmp_path):
+    from app.api.dependencies import get_embedder
+    from app.main import warm_up
+    from tests.conftest import FakeEmbedder
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, data_dir=tmp_path)
+    app.dependency_overrides[get_embedder] = FakeEmbedder
+
+    warm_up(app)
+
+    assert isinstance(app.state.embedder, FakeEmbedder)  # the real model was not loaded
+    assert app.state.service.store.index.ntotal == 0

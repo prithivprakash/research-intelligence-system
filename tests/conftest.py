@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_embedder
+from app.api.dependencies import get_embedder, get_reranker
 from app.config import Settings, get_settings
 from app.main import create_app
 
@@ -39,6 +39,7 @@ def make_app(settings):
         app = create_app()
         app.dependency_overrides[get_settings] = lambda: settings
         app.dependency_overrides[get_embedder] = FakeEmbedder
+        app.dependency_overrides[get_reranker] = lambda: None
         return app
 
     return build

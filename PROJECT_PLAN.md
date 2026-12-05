@@ -10,7 +10,7 @@ Multi-source RAG over research documents, built with LangChain, LangGraph, FAISS
 |---|---|
 | Corpus | 200+ research documents |
 | Retrieval | Semantic search with context-aware retrieval |
-| Answer relevance | 87% or higher on an internal evaluation set (measured: 79.4% dev, 61.9% held-out test; see README) |
+| Answer relevance | 87% or higher on an internal evaluation set (measured: 78.9% on 19 dev questions with gpt-oss-20b; held-out test pending; see README) |
 | Conversation | Multi-turn, with persistent memory |
 | Answers | Grounded in sources, with citations |
 | Interface | FastAPI endpoints for real-time ingestion and querying |
@@ -37,7 +37,7 @@ Query:      question -> LangGraph workflow
 | Orchestration | LangGraph, LangChain | |
 | Vector store | FAISS (`faiss-cpu`) | Persisted to disk |
 | Embeddings | `sentence-transformers` with `BAAI/bge-small-en-v1.5` | Runs locally; no API key |
-| LLM | Groq (`openai/gpt-oss-120b`) via `langchain-groq` | `openai/gpt-oss-20b` as a smaller option |
+| LLM | Groq (`openai/gpt-oss-20b`, the cheapest) via `langchain-groq` | `openai/gpt-oss-120b` as a larger option |
 | Memory and metadata | SQLite | LangGraph SQLite checkpointer |
 | Tests | pytest | |
 
@@ -137,4 +137,4 @@ Example `/query` response:
 - [x] Every answer cites its sources or says none were found
 - [x] Conversations survive a server restart
 - [x] The evaluation script reports a reproducible relevance score
-- [ ] Answer relevance of 87% or higher (79.4% dev with gpt-oss-120b; 61.9% held-out test with gpt-oss-20b)
+- [ ] Answer relevance of 87% or higher (78.9% on 19 dev questions with gpt-oss-20b; held-out test pending)

@@ -31,12 +31,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import groq
+from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from common import build_llm, build_service
 from app.config import get_settings
 from app.graph.workflow import build_graph
-from app.retrieval.answering import retrieve
+from app.retrieval.retriever import CrossEncoderReranker, Retriever
 
 HERE = Path(__file__).resolve().parent
 
@@ -78,8 +79,8 @@ def matches(document: str, sources: list[str]) -> bool:
     return any(source in document for source in sources)
 
 
-def evaluate_retrieval(question: dict, service, top_k: int, hybrid: bool) -> dict:
-    hits = retrieve(question["question"], service.embedder, service.store, top_k, -1.0, hybrid)
+def evaluate_retrieval(question: dict, retriever: Retriever, top_k: int) -> dict:
+    hits = retriever.retrieve(question["question"], top_k)
     ranks = [n for n, h in enumerate(hits, start=1) if matches(h.document, question["sources"])]
     evidence = [e.lower() for e in question.get("evidence", [])]
     found = any(
@@ -89,17 +90,22 @@ def evaluate_retrieval(question: dict, service, top_k: int, hybrid: bool) -> dic
     return {"hit": bool(ranks), "reciprocal_rank": 1 / ranks[0] if ranks else 0.0, "evidence": found}
 
 
-def run_workflow(graph, question: str, top_k: int) -> tuple[dict, list[dict]]:
-    """Return (turn, chunks the answer was generated from)."""
+def run_workflow(graph, question: str, top_k: int) -> tuple[dict, list[dict], int]:
+    """Return (turn, chunks the answer was generated from, LLM tokens used)."""
     hits: list[dict] = []
     turn: dict = {}
-    for update in graph.stream({"question": question, "top_k": top_k}, stream_mode="updates"):
+    usage = UsageMetadataCallbackHandler()
+    updates = graph.stream(
+        {"question": question, "top_k": top_k}, {"callbacks": [usage]}, stream_mode="updates"
+    )
+    for update in updates:
         for node, values in update.items():
             if node in ("retrieve", "grade") and values and "hits" in values:
                 hits = values["hits"]
             if node == "generate":
                 turn = values["result"]
-    return turn, hits
+    tokens = sum(u.get("total_tokens", 0) for u in usage.usage_metadata.values())
+    return turn, hits, tokens
 
 
 def evaluate_answer(question: dict, turn: dict, hits: list[dict], judge_llm) -> dict:
@@ -153,6 +159,8 @@ def summarise(rows: list[dict], retrieval_only: bool) -> dict:
         "retrieval_hit_rate": percent([r["hit"] for r in answerable]),
         "mrr": round(statistics.mean([r["reciprocal_rank"] for r in answerable]), 3) if answerable else None,
         "evidence_recall": percent([r.get("evidence") for r in answerable]),
+        "retrieval_seconds_median": statistics.median([r["retrieval_seconds"] for r in rows if "retrieval_seconds" in r])
+        if any("retrieval_seconds" in r for r in rows) else None,
     }
     if retrieval_only:
         return summary
@@ -166,6 +174,8 @@ def summarise(rows: list[dict], retrieval_only: bool) -> dict:
         "groundedness": percent([r["grounded"] for r in given]),
         "cited_expected_source": percent([r["cited_expected_source"] for r in given]),
         "not_found_accuracy": percent([r["correct_not_found"] for r in unanswerable]),
+        "answer_tokens_per_question": round(statistics.mean([r["tokens"] for r in rows if "tokens" in r]))
+        if any("tokens" in r for r in rows) else None,
     }
     return summary
 
@@ -176,10 +186,15 @@ def main() -> None:
     parser.add_argument("--top-k", type=int, default=None)
     parser.add_argument("--limit", type=int, default=None, help="only the first N questions")
     parser.add_argument("--retrieval-only", action="store_true", help="skip LLM calls")
-    parser.add_argument("--no-grade", action="store_true", help="disable chunk grading")
+    parser.add_argument("--grade", action="store_true", help="enable LLM chunk grading")
     parser.add_argument("--dense-only", action="store_true", help="vector search without keywords")
+    parser.add_argument("--no-rerank", action="store_true", help="skip cross-encoder re-ranking")
+    parser.add_argument("--rerank-model", default=None, help="defaults to RERANK_MODEL")
     parser.add_argument("--resume", type=Path, help="continue a run saved in this results file")
     parser.add_argument("--judge-model", default=None, help="defaults to GROQ_MODEL")
+    parser.add_argument(
+        "--judge-reasoning", default=None, help="judge reasoning effort, e.g. none for qwen3 models"
+    )
     parser.add_argument("--delay", type=float, default=2.0, help="seconds between questions")
     args = parser.parse_args()
 
@@ -191,19 +206,22 @@ def main() -> None:
     if not documents:
         raise SystemExit("The index is empty: run eval/build_corpus.py first")
 
+    rerank_model = None if args.no_rerank else (args.rerank_model or settings.rerank_model or None)
+    retriever = Retriever(
+        service.embedder,
+        service.store,
+        settings.min_score,
+        not args.dense_only,
+        CrossEncoderReranker(rerank_model) if rerank_model else None,
+        settings.rerank_candidates,
+    )
     graph = judge_llm = None
     if not args.retrieval_only:
         llm = build_llm(settings)
-        judge_llm = build_llm(settings, args.judge_model) if args.judge_model else llm
-        graph = build_graph(
-            service.embedder,
-            service.store,
-            llm,
-            None,
-            settings.min_score,
-            not args.no_grade,
-            not args.dense_only,
+        judge_llm = build_llm(
+            settings, args.judge_model or settings.groq_model, 600, args.judge_reasoning
         )
+        graph = build_graph(retriever, llm, None, args.grade or settings.grade_chunks)
 
     rows = json.loads(args.resume.read_text(encoding="utf-8"))["rows"] if args.resume else []
     done = {r["id"] for r in rows}
@@ -212,10 +230,13 @@ def main() -> None:
         if question["id"] in done:
             continue
         row = {"id": question["id"], "question": question["question"], "answerable": question["answerable"]}
-        row |= evaluate_retrieval(question, service, top_k, not args.dense_only)
+        started = time.perf_counter()
+        row |= evaluate_retrieval(question, retriever, top_k)
+        row["retrieval_seconds"] = round(time.perf_counter() - started, 2)
         if graph is not None:
             try:
-                turn, hits = run_workflow(graph, question["question"], top_k)
+                turn, hits, tokens = run_workflow(graph, question["question"], top_k)
+                row["tokens"] = tokens
                 row |= evaluate_answer(question, turn, hits, judge_llm)
             except groq.RateLimitError as exc:
                 stopped = f"LLM rate limit at question #{question['id']}: {exc.message}"
@@ -231,13 +252,15 @@ def main() -> None:
         "documents": documents,
         "top_k": top_k,
         "min_score": settings.min_score,
-        "grade_chunks": not args.no_grade,
+        "grade_chunks": args.grade or settings.grade_chunks,
         "hybrid_search": not args.dense_only,
+        "rerank_model": rerank_model,
         "reasoning_effort": settings.llm_reasoning_effort,
         "chunk_size": settings.chunk_size,
         "chunk_overlap": settings.chunk_overlap,
         "model": settings.groq_model,
         "judge_model": args.judge_model or settings.groq_model,
+        "judge_reasoning": args.judge_reasoning or settings.llm_reasoning_effort,
         "embedding_model": settings.embedding_model,
     }
     summary = summarise(rows, args.retrieval_only)
@@ -250,6 +273,7 @@ def main() -> None:
     out.mkdir(exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     mode = ("retrieval-" if args.retrieval_only else "") + ("dense-" if args.dense_only else "")
+    mode += "" if rerank_model else "norerank-"
     path = args.resume or out / f"{args.split}-{mode}{stamp}.json"
     path.write_text(json.dumps({"config": config, "summary": summary, "rows": rows}, indent=2), encoding="utf-8")
     print(f"\nSaved {path}")
