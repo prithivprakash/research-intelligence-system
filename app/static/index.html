@@ -241,7 +241,9 @@ async function api(path, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join("; ") : body.detail;
-    const error = new Error(detail || `Request failed (${response.status})`);
+    // No JSON detail means the reply came from something other than this app
+    // (a proxy, or another program listening on the same port).
+    const error = new Error(detail || `Request failed (${response.status}): the server gave no details. Is Research Intelligence still running on this address?`);
     error.status = response.status;
     if (response.status === 401) openSettings("This server needs an API key.");
     throw error;

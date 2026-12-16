@@ -2,6 +2,7 @@
 
 import ipaddress
 import socket
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -10,7 +11,18 @@ from app.ingestion.errors import BadUrl, FetchFailed, IngestionError, TooLarge, 
 from app.ingestion.loaders import Page, load_html, load_pdf, load_text, require_text
 
 MAX_REDIRECTS = 5
-USER_AGENT = "research-intelligence-system/0.1"
+# Journal and publisher sites often sit behind firewalls (Sucuri, Cloudflare) that
+# refuse or intermittently fail requests that do not look like a browser.
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0 Safari/537.36 research-intelligence-system/0.1"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+RETRIES = 2  # extra attempts after a transient failure (5xx, 429, timeout, dropped connection)
+RETRY_DELAY = 1.5
 
 
 def _require_public_ip(address: str) -> None:
@@ -35,12 +47,29 @@ def check_url(url: str) -> None:
         _require_public_ip(info[4][0])
 
 
-def fetch(url: str, max_bytes: int, transport: httpx.BaseTransport | None = None) -> tuple[str, bytes, str]:
-    """Return (final_url, body, content_type)."""
+def _transient(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code == 429 or exc.response.status_code >= 500
+    return isinstance(exc, httpx.TransportError)
+
+
+def fetch(
+    url: str, max_bytes: int, transport: httpx.BaseTransport | None = None, retry_delay: float = RETRY_DELAY
+) -> tuple[str, bytes, str]:
+    """Return (final_url, body, content_type), retrying transient failures of the remote site."""
+    for attempt in range(RETRIES + 1):
+        try:
+            return _fetch_once(url, max_bytes, transport)
+        except FetchFailed as exc:
+            if attempt == RETRIES or not _transient(exc.__cause__):
+                raise
+        time.sleep(retry_delay * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def _fetch_once(url: str, max_bytes: int, transport: httpx.BaseTransport | None) -> tuple[str, bytes, str]:
     # trust_env=False: a proxy would hide the real peer address from the check below.
-    with httpx.Client(
-        timeout=20, trust_env=False, transport=transport, headers={"User-Agent": USER_AGENT}
-    ) as client:
+    with httpx.Client(timeout=30, trust_env=False, transport=transport, headers=HEADERS) as client:
         for _ in range(MAX_REDIRECTS + 1):
             check_url(url)  # every redirect target is checked too
             try:
@@ -64,6 +93,11 @@ def fetch(url: str, max_bytes: int, transport: httpx.BaseTransport | None = None
                     return url, bytes(body), content_type.split(";")[0].strip().lower()
             except IngestionError:
                 raise
+            except httpx.HTTPStatusError as exc:
+                raise FetchFailed(
+                    f"The website answered HTTP {exc.response.status_code} for this URL"
+                    " (it may block automated downloads; try again later or upload the file instead)"
+                ) from exc
             except (httpx.HTTPError, httpx.InvalidURL, KeyError) as exc:
                 raise FetchFailed(f"Could not fetch URL: {exc}") from exc
     raise FetchFailed("Too many redirects")

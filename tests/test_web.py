@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.ingestion import web
-from app.ingestion.errors import BadUrl, TooLarge
+from app.ingestion.errors import BadUrl, FetchFailed, TooLarge
 
 
 @pytest.mark.parametrize(
@@ -43,3 +43,23 @@ def test_oversized_page_is_rejected():
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=b"a" * 1001))
     with pytest.raises(TooLarge):
         web.fetch("http://93.184.216.34/", 1000, transport)
+
+
+def test_transient_remote_error_is_retried():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(502)
+        return httpx.Response(200, content=b"hello", headers={"content-type": "text/plain"})
+
+    url, body, content_type = web.fetch("http://93.184.216.34/", 1000, httpx.MockTransport(handler), retry_delay=0)
+    assert (body, content_type, len(calls)) == (b"hello", "text/plain", 2)
+    assert calls[0].headers["user-agent"].startswith("Mozilla/5.0")
+
+
+def test_remote_error_message_names_the_status():
+    transport = httpx.MockTransport(lambda request: httpx.Response(404))
+    with pytest.raises(FetchFailed, match="HTTP 404"):
+        web.fetch("http://93.184.216.34/", 1000, transport, retry_delay=0)

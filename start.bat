@@ -15,10 +15,14 @@ if not exist ".env" (
     exit /b 1
 )
 
-echo Starting Research Intelligence... the browser opens when it is ready.
+rem Use port 8000 unless another program (another project's server, say) already has it.
+for /f %%p in ('venv\Scripts\python.exe scripts\free_port.py') do set PORT=%%p
+if not defined PORT set PORT=8000
+
+echo Starting Research Intelligence on http://127.0.0.1:%PORT%/ ... the browser opens when it is ready.
 rem Wait for the server in the background, then open the page (set NO_BROWSER=1 to skip).
-if not defined NO_BROWSER start "" /b powershell -NoProfile -Command "for ($i=0; $i -lt 120; $i++) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/health | Out-Null; Start-Process 'http://127.0.0.1:8000/'; break } catch { Start-Sleep 1 } }"
-venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+if not defined NO_BROWSER start "" /b powershell -NoProfile -Command "for ($i=0; $i -lt 120; $i++) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:%PORT%/health | Out-Null; Start-Process 'http://127.0.0.1:%PORT%/'; break } catch { Start-Sleep 1 } }"
+venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port %PORT%
 exit /b 0
 
 :error
